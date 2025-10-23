@@ -1,0 +1,75 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: backend
+spec:
+  containers:
+  # Kong Gateway
+  - name: kong
+    image: docker.io/library/kong:3.8
+    env:
+    - name: KONG_DATABASE
+      value: "off"
+    - name: KONG_DECLARATIVE_CONFIG
+      value: "/etc/kong/kong.yml"
+    - name: KONG_PROXY_ACCESS_LOG
+      value: "/dev/stdout"
+    - name: KONG_ADMIN_ACCESS_LOG
+      value: "/dev/stdout"
+    - name: KONG_PROXY_ERROR_LOG
+      value: "/dev/stderr"
+    - name: KONG_ADMIN_ERROR_LOG
+      value: "/dev/stderr"
+    - name: KONG_ADMIN_LISTEN
+      value: "0.0.0.0:8001"
+    - name: KONG_PROXY_LISTEN
+      value: "0.0.0.0:8000"
+    - name: KONG_LOG_LEVEL
+      value: "info"
+    - name: KONG_PLUGINS
+      value: "bundled,pre-function"
+    volumeMounts:
+    - mountPath: /etc/kong/kong.yml
+      name: kong-config
+    ports:
+    - containerPort: 8000
+      hostPort: 8000
+    - containerPort: 8001
+      hostPort: 8001
+
+  # Pong Services
+  - name: pong-1
+    image: localhost/pong-service:latest
+    env:
+    - name: PONG_MESSAGE
+      value: "PONG from Service 1!"
+    - name: INSTANCE_NAME
+      value: "pong-1"
+    - name: PORT
+      value: "8080"
+
+  - name: pong-2
+    image: localhost/pong-service:latest
+    env:
+    - name: PONG_MESSAGE
+      value: "PONG from Service 2!"
+    - name: INSTANCE_NAME
+      value: "pong-2"
+    - name: PORT
+      value: "8081"
+
+  - name: pong-3
+    image: localhost/pong-service:latest
+    env:
+    - name: PONG_MESSAGE
+      value: "PONG from Service 3!"
+    - name: INSTANCE_NAME
+      value: "pong-3"
+    - name: PORT
+      value: "8082"
+
+  volumes:
+  - name: kong-config
+    hostPath:
+      path: /home/ana/git/kong-test/kong-config/kong.yml
+      type: File

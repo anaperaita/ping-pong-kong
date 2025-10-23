@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ping-clients
+spec:
+  containers:
+  - name: ping-1
+    image: localhost/ping-service:latest
+    args:
+    - "--targets=http://kong:8000/pong1,http://kong:8000/pong2,http://kong:8000/pong3"
+    - "--id=ping-1"
+    - "--port=9000"
+    - "--interval=5s"
+
+  - name: ping-2
+    image: localhost/ping-service:latest
+    args:
+    - "--targets=http://kong:8000/pong1,http://kong:8000/pong2,http://kong:8000/pong3"
+    - "--id=ping-2"
+    - "--port=9001"
+    - "--interval=6s"
+
+  - name: ping-3
+    image: localhost/ping-service:latest
+    args:
+    - "--targets=http://kong:8000/pong1,http://kong:8000/pong2,http://kong:8000/pong3"
+    - "--id=ping-3"
+    - "--port=9002"
+    - "--interval=7s"

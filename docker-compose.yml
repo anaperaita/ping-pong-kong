@@ -1,0 +1,110 @@
+version: '3.8'
+
+networks:
+  backend-network:
+    driver: bridge
+  ping-network:
+    driver: bridge
+
+services:
+  # Pong Services (backend network)
+  pong-1:
+    image: localhost/pong-service:latest
+    container_name: pong-1
+    environment:
+      PONG_MESSAGE: "PONG from Service 1!"
+      INSTANCE_NAME: "pong-1"
+      PORT: "8080"
+    networks:
+      - backend-network
+
+  pong-2:
+    image: localhost/pong-service:latest
+    container_name: pong-2
+    environment:
+      PONG_MESSAGE: "PONG from Service 2!"
+      INSTANCE_NAME: "pong-2"
+      PORT: "8080"
+    networks:
+      - backend-network
+
+  pong-3:
+    image: localhost/pong-service:latest
+    container_name: pong-3
+    environment:
+      PONG_MESSAGE: "PONG from Service 3!"
+      INSTANCE_NAME: "pong-3"
+      PORT: "8080"
+    networks:
+      - backend-network
+
+  # Kong Gateway (both networks - bridges backend and ping)
+  kong:
+    image: docker.io/library/kong:3.8
+    container_name: kong
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: "/etc/kong/kong.yml"
+      KONG_PROXY_ACCESS_LOG: "/dev/stdout"
+      KONG_ADMIN_ACCESS_LOG: "/dev/stdout"
+      KONG_PROXY_ERROR_LOG: "/dev/stderr"
+      KONG_ADMIN_ERROR_LOG: "/dev/stderr"
+      KONG_ADMIN_LISTEN: "0.0.0.0:8001"
+      KONG_PROXY_LISTEN: "0.0.0.0:8000"
+      KONG_LOG_LEVEL: "info"
+      KONG_PLUGINS: "bundled,pre-function"
+    volumes:
+      - ./kong-config/kong.yml:/etc/kong/kong.yml:ro
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+    networks:
+      - backend-network
+      - ping-network
+    depends_on:
+      - pong-1
+      - pong-2
+      - pong-3
+
+  # Ping Clients (both networks - so they can reach Kong and pong can callback)
+  ping-1:
+    image: localhost/ping-service:latest
+    container_name: ping-1
+    command:
+      - "--targets=http://kong:8000/pong1,http://kong:8000/pong2,http://kong:8000/pong3"
+      - "--id=ping-1"
+      - "--port=9000"
+      - "--interval=5s"
+    networks:
+      - ping-network
+      - backend-network
+    depends_on:
+      - kong
+
+  ping-2:
+    image: localhost/ping-service:latest
+    container_name: ping-2
+    command:
+      - "--targets=http://kong:8000/pong1,http://kong:8000/pong2,http://kong:8000/pong3"
+      - "--id=ping-2"
+      - "--port=9001"
+      - "--interval=6s"
+    networks:
+      - ping-network
+      - backend-network
+    depends_on:
+      - kong
+
+  ping-3:
+    image: localhost/ping-service:latest
+    container_name: ping-3
+    command:
+      - "--targets=http://kong:8000/pong1,http://kong:8000/pong2,http://kong:8000/pong3"
+      - "--id=ping-3"
+      - "--port=9002"
+      - "--interval=7s"
+    networks:
+      - ping-network
+      - backend-network
+    depends_on:
+      - kong
