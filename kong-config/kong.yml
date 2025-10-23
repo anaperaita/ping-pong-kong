@@ -1,5 +1,34 @@
 _format_version: "3.0"
 
+# Global plugin for callback URL mapping
+plugins:
+  - name: pre-function
+    config:
+      access:
+        - |
+          -- Callback URL mapping based on client_id
+          local callback_map = {
+            ["ping-1"] = "http://ping-1:9000/callback",
+            ["ping-2"] = "http://ping-2:9001/callback",
+            ["ping-3"] = "http://ping-3:9002/callback"
+          }
+
+          -- Get request body
+          local body = kong.request.get_body()
+
+          if body and body.client_id then
+            local callback_url = callback_map[body.client_id]
+            if callback_url then
+              kong.log.info("Mapping client_id ", body.client_id, " to callback ", callback_url)
+              body.callback_url = callback_url
+              kong.service.request.set_body(body)
+            else
+              kong.log.warn("Unknown client_id: ", body.client_id)
+            end
+          else
+            kong.log.warn("No client_id found in request body")
+          end
+
 # Define three separate services for each pong instance
 services:
   - name: pong-service-1
@@ -15,33 +44,6 @@ services:
         methods:
           - POST
         strip_path: true
-    plugins:
-      - name: pre-function
-        config:
-          access:
-            - |
-              -- Callback URL mapping based on client_id
-              local callback_map = {
-                ["ping-1"] = "http://ping-1:9000/callback",
-                ["ping-2"] = "http://ping-2:9001/callback",
-                ["ping-3"] = "http://ping-3:9002/callback"
-              }
-
-              -- Get request body
-              local body = kong.request.get_body()
-
-              if body and body.client_id then
-                local callback_url = callback_map[body.client_id]
-                if callback_url then
-                  kong.log.info("Mapping client_id ", body.client_id, " to callback ", callback_url)
-                  body.callback_url = callback_url
-                  kong.service.request.set_body(body)
-                else
-                  kong.log.warn("Unknown client_id: ", body.client_id)
-                end
-              else
-                kong.log.warn("No client_id found in request body")
-              end
 
   - name: pong-service-2
     url: http://pong-2:8080/pong
@@ -56,31 +58,6 @@ services:
         methods:
           - POST
         strip_path: true
-    plugins:
-      - name: pre-function
-        config:
-          access:
-            - |
-              local callback_map = {
-                ["ping-1"] = "http://ping-1:9000/callback",
-                ["ping-2"] = "http://ping-2:9001/callback",
-                ["ping-3"] = "http://ping-3:9002/callback"
-              }
-
-              local body = kong.request.get_body()
-
-              if body and body.client_id then
-                local callback_url = callback_map[body.client_id]
-                if callback_url then
-                  kong.log.info("Mapping client_id ", body.client_id, " to callback ", callback_url)
-                  body.callback_url = callback_url
-                  kong.service.request.set_body(body)
-                else
-                  kong.log.warn("Unknown client_id: ", body.client_id)
-                end
-              else
-                kong.log.warn("No client_id found in request body")
-              end
 
   - name: pong-service-3
     url: http://pong-3:8080/pong
@@ -95,28 +72,3 @@ services:
         methods:
           - POST
         strip_path: true
-    plugins:
-      - name: pre-function
-        config:
-          access:
-            - |
-              local callback_map = {
-                ["ping-1"] = "http://ping-1:9000/callback",
-                ["ping-2"] = "http://ping-2:9001/callback",
-                ["ping-3"] = "http://ping-3:9002/callback"
-              }
-
-              local body = kong.request.get_body()
-
-              if body and body.client_id then
-                local callback_url = callback_map[body.client_id]
-                if callback_url then
-                  kong.log.info("Mapping client_id ", body.client_id, " to callback ", callback_url)
-                  body.callback_url = callback_url
-                  kong.service.request.set_body(body)
-                else
-                  kong.log.warn("Unknown client_id: ", body.client_id)
-                end
-              else
-                kong.log.warn("No client_id found in request body")
-              end
