@@ -88,6 +88,20 @@ services:
       pong-3:
         condition: service_started
 
+  # Management Service - Web UI backend
+  management-service:
+    image: localhost/management-service:latest
+    container_name: management-service
+    environment:
+      KONG_ADMIN_URL: "http://kong:8001"
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+    networks:
+      - backend-network
+    depends_on:
+      - kong
+
   # Deck - Kong's declarative configuration tool
   deck:
     image: kong/deck:latest
