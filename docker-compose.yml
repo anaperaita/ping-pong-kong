@@ -7,6 +7,22 @@ networks:
     driver: bridge
 
 services:
+  # PostgreSQL Database for Kong
+  postgres:
+    image: postgres:13
+    container_name: kong-database
+    environment:
+      POSTGRES_DB: kong
+      POSTGRES_USER: kong
+      POSTGRES_PASSWORD: kong
+    networks:
+      - backend-network
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kong"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # Pong Services (backend network)
   pong-1:
     image: localhost/pong-service:latest
@@ -43,8 +59,11 @@ services:
     image: docker.io/library/kong:3.8
     container_name: kong
     environment:
-      KONG_DATABASE: "off"
-      KONG_DECLARATIVE_CONFIG: "/etc/kong/kong.yml"
+      KONG_DATABASE: "postgres"
+      KONG_PG_HOST: "postgres"
+      KONG_PG_DATABASE: "kong"
+      KONG_PG_USER: "kong"
+      KONG_PG_PASSWORD: "kong"
       KONG_PROXY_ACCESS_LOG: "/dev/stdout"
       KONG_ADMIN_ACCESS_LOG: "/dev/stdout"
       KONG_PROXY_ERROR_LOG: "/dev/stderr"
@@ -53,8 +72,6 @@ services:
       KONG_PROXY_LISTEN: "0.0.0.0:8000"
       KONG_LOG_LEVEL: "info"
       KONG_PLUGINS: "bundled,pre-function"
-    volumes:
-      - ./kong-config/kong.yml:/etc/kong/kong.yml:ro
     ports:
       - "8000:8000"
       - "8001:8001"
@@ -62,9 +79,27 @@ services:
       - backend-network
       - ping-network
     depends_on:
-      - pong-1
-      - pong-2
-      - pong-3
+      postgres:
+        condition: service_healthy
+      pong-1:
+        condition: service_started
+      pong-2:
+        condition: service_started
+      pong-3:
+        condition: service_started
+
+  # Deck - Kong's declarative configuration tool
+  deck:
+    image: kong/deck:latest
+    container_name: deck
+    volumes:
+      - ./kong-config:/config
+    networks:
+      - backend-network
+    profiles:
+      - tools
+    depends_on:
+      - kong
 
   # Ping Clients (both networks - so they can reach Kong and pong can callback)
   ping-1:
