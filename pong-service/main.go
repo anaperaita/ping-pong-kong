@@ -25,6 +25,7 @@ type PongCallbackRequest struct {
 	ReceivedPing string    `json:"received_ping"`
 	InstanceID   string    `json:"instance_id"`
 	Timestamp    time.Time `json:"timestamp"`
+	PathWord     string    `json:"path_word"`
 	PathUUID1    string    `json:"path_uuid1"`
 	PathUUID2    string    `json:"path_uuid2"`
 }
@@ -75,14 +76,19 @@ func pongHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Parse UUIDs from path: /pong/<uuid1>/<uuid2>
+	// Parse path: /pong/player/uuid1/uuid2 or /pong/bet/uuid1/uuid2 or /pong/start/uuid1/uuid2
 	pathParts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	if len(pathParts) != 3 {
-		http.Error(w, "Invalid path format, expected /pong/<uuid1>/<uuid2>", http.StatusBadRequest)
+
+	var pathWord, uuid1, uuid2 string
+	if len(pathParts) == 4 {
+		// /pong/word/uuid1/uuid2
+		pathWord = pathParts[1]
+		uuid1 = pathParts[2]
+		uuid2 = pathParts[3]
+	} else {
+		http.Error(w, "Invalid path format, expected /pong/<word>/<uuid1>/<uuid2>", http.StatusBadRequest)
 		return
 	}
-	uuid1 := pathParts[1]
-	uuid2 := pathParts[2]
 
 	var pingReq PingRequest
 	if err := json.NewDecoder(r.Body).Decode(&pingReq); err != nil {
@@ -90,8 +96,8 @@ func pongHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Printf("[%s] Received ping [%s] from client [%s] with path UUIDs [%s, %s]",
-		instanceName, pingReq.PingUUID[:8], pingReq.ClientID, uuid1[:8], uuid2[:8])
+	log.Printf("[%s] Received ping [%s] from client [%s] with word=%s, UUIDs=[%s, %s]",
+		instanceName, pingReq.PingUUID[:8], pingReq.ClientID, pathWord, uuid1[:8], uuid2[:8])
 
 	// Check if callback URL is present
 	if pingReq.CallbackURL == "" {
@@ -104,11 +110,11 @@ func pongHandler(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 	w.Write([]byte(`{"status": "accepted"}`))
 
-	// Make callback asynchronously with UUIDs
-	go makeCallback(pingReq, uuid1, uuid2)
+	// Make callback asynchronously with word and UUIDs
+	go makeCallback(pingReq, pathWord, uuid1, uuid2)
 }
 
-func makeCallback(pingReq PingRequest, uuid1, uuid2 string) {
+func makeCallback(pingReq PingRequest, pathWord, uuid1, uuid2 string) {
 	pongUUID := uuid.New().String()
 
 	callbackReq := PongCallbackRequest{
@@ -117,6 +123,7 @@ func makeCallback(pingReq PingRequest, uuid1, uuid2 string) {
 		ReceivedPing: pingReq.PingUUID,
 		InstanceID:   instanceID,
 		Timestamp:    time.Now(),
+		PathWord:     pathWord,
 		PathUUID1:    uuid1,
 		PathUUID2:    uuid2,
 	}

@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 
+	"math/rand"
+
 	"github.com/google/uuid"
 )
 
@@ -31,6 +33,7 @@ type PongCallbackRequest struct {
 	ReceivedPing string    `json:"received_ping"`
 	InstanceID   string    `json:"instance_id"`
 	Timestamp    time.Time `json:"timestamp"`
+	PathWord     string    `json:"path_word"`
 	PathUUID1    string    `json:"path_uuid1"`
 	PathUUID2    string    `json:"path_uuid2"`
 }
@@ -67,7 +70,7 @@ func main() {
 	log.Printf("Listening on port: %d", listenPort)
 	log.Printf("Targets (base URLs): %v", targetList)
 	log.Printf("Interval: %s", interval)
-	log.Printf("Note: Will append /<uuid1>/<uuid2> to each target")
+	log.Printf("Note: Will randomly use player/bet/start between path and UUIDs")
 
 	// Start HTTP server for callbacks
 	http.HandleFunc("/callback", callbackHandler)
@@ -130,11 +133,17 @@ func main() {
 
 func sendPing(targetURL string) {
 	pingUUID := uuid.New().String()
+
+	// Randomly choose one of three words: player, bet, start
+	words := []string{"player", "bet", "start"}
+	pathWord := words[rand.Intn(3)]
+
+	// Generate two UUIDs
 	pathUUID1 := uuid.New().String()
 	pathUUID2 := uuid.New().String()
 
-	// Append UUIDs to the target URL
-	fullURL := fmt.Sprintf("%s/%s/%s", targetURL, pathUUID1, pathUUID2)
+	// Build URL: /pong1/player/uuid1/uuid2
+	fullURL := fmt.Sprintf("%s/%s/%s/%s", targetURL, pathWord, pathUUID1, pathUUID2)
 
 	pingReq := PingRequest{
 		PingUUID: pingUUID,
@@ -142,9 +151,10 @@ func sendPing(targetURL string) {
 		ClientID: clientID, // Kong will use this to lookup callback URL
 	}
 
-	// Store pending ping with UUIDs
+	// Store pending ping with word and UUIDs
 	pendingPings.Store(pingUUID, map[string]interface{}{
-		"time":  time.Now(),
+		"time": time.Now(),
+		"word": pathWord,
 		"uuid1": pathUUID1,
 		"uuid2": pathUUID2,
 	})
@@ -155,8 +165,8 @@ func sendPing(targetURL string) {
 		return
 	}
 
-	log.Printf("[%s] Sending ping [%s] to %s with path UUIDs [%s, %s]",
-		clientID, pingUUID[:8], fullURL, pathUUID1[:8], pathUUID2[:8])
+	log.Printf("[%s] Sending ping [%s] to %s with word=%s, UUIDs=[%s, %s]",
+		clientID, pingUUID[:8], fullURL, pathWord, pathUUID1[:8], pathUUID2[:8])
 
 	resp, err := http.Post(fullURL, "application/json", bytes.NewBuffer(jsonData))
 	if err != nil {
@@ -192,19 +202,22 @@ func callbackHandler(w http.ResponseWriter, r *http.Request) {
 	if pendingData, ok := pendingPings.LoadAndDelete(callbackReq.ReceivedPing); ok {
 		pending := pendingData.(map[string]interface{})
 		startTime := pending["time"].(time.Time)
+		sentWord := pending["word"].(string)
 		sentUUID1 := pending["uuid1"].(string)
 		sentUUID2 := pending["uuid2"].(string)
 
 		elapsed := time.Since(startTime)
 
-		// Verify the UUIDs match what we sent
+		// Verify the word and UUIDs match what we sent
+		wordMatch := sentWord == callbackReq.PathWord
 		uuidsMatch := sentUUID1 == callbackReq.PathUUID1 && sentUUID2 == callbackReq.PathUUID2
+		allMatch := wordMatch && uuidsMatch
 		matchSymbol := "✓"
-		if !uuidsMatch {
+		if !allMatch {
 			matchSymbol = "✗"
 		}
 
-		log.Printf("[%s] %s Received callback for ping [%s] -> pong [%s] from [%s] (%.2fms) - Message: '%s' | UUIDs: [%s, %s] match=%v",
+		log.Printf("[%s] %s Received callback for ping [%s] -> pong [%s] from [%s] (%.2fms) - Message: '%s' | word=%s, UUIDs=[%s, %s] match=%v",
 			clientID,
 			matchSymbol,
 			callbackReq.ReceivedPing[:8],
@@ -212,9 +225,10 @@ func callbackHandler(w http.ResponseWriter, r *http.Request) {
 			callbackReq.InstanceID[:8],
 			float64(elapsed.Microseconds())/1000.0,
 			callbackReq.Message,
+			callbackReq.PathWord,
 			callbackReq.PathUUID1[:8],
 			callbackReq.PathUUID2[:8],
-			uuidsMatch)
+			allMatch)
 	} else {
 		log.Printf("[%s] ⚠ Received unexpected callback for ping [%s]", clientID, callbackReq.ReceivedPing[:8])
 	}
